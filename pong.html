@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <title>iSPONG - Arcade Edition</title>
+    <style>
+        body { margin: 0; background: #000; display: flex; flex-direction: column; align-items: center; justify-content: center; height: 100vh; font-family: 'Arial Black', sans-serif; overflow: hidden; color: white; }
+        
+        /* Menu de départ */
+        #menu { position: absolute; background: rgba(0,0,0,0.9); width: 800px; height: 450px; display: flex; flex-direction: column; align-items: center; justify-content: center; z-index: 10; border: 2px solid #333; }
+        h1 { font-size: 80px; color: #0ff; text-shadow: 0 0 20px #0ff; margin: 0; }
+        .btn-group { display: flex; gap: 15px; margin-top: 30px; }
+        button { padding: 15px 25px; font-size: 18px; cursor: pointer; border: none; border-radius: 5px; transition: 0.3s; font-family: 'Arial Black'; }
+        .easy { background: #2ecc71; color: white; }
+        .normal { background: #f1c40f; color: black; }
+        .hard { background: #e74c3c; color: white; }
+        button:hover { transform: scale(1.1); filter: brightness(1.2); }
+
+        /* Interface de jeu */
+        #ui { display: flex; justify-content: space-between; width: 800px; font-size: 24px; margin-bottom: 10px; opacity: 0.8; }
+        #pause-msg { position: absolute; color: white; font-size: 40px; display: none; text-shadow: 0 0 10px #fff; z-index: 5; }
+        canvas { border: 3px solid #1a1a1a; background: #000; cursor: none; }
+        .controls-hint { font-size: 12px; color: #555; margin-top: 10px; }
+    </style>
+</head>
+<body>
+
+    <div id="menu">
+        <h1>iSPONG</h1>
+        <p>Choisis ta difficulté :</p>
+        <div class="btn-group">
+            <button class="easy" onclick="startGame('easy')">FACILE (Chill)</button>
+            <button class="normal" onclick="startGame('normal')">NORMAL (Mid)</button>
+            <button class="hard" onclick="startGame('hard')">DIFFICILE (Hard)</button>
+        </div>
+    </div>
+
+    <div id="pause-msg">PAUSE<br><small style="font-size: 15px;">Appuie sur P pour reprendre</small></div>
+
+    <div id="ui">
+        <div style="color: #0ff;">MOI: <span id="userScore">0</span></div>
+        <div id="mode-text" style="color: #555; font-size: 16px;"></div>
+        <div style="color: #f0f;">BOT: <span id="botScore">0</span></div>
+    </div>
+    
+    <canvas id="gameCanvas"></canvas>
+    <div class="controls-hint">P pour Pause | Souris pour bouger</div>
+
+    <script>
+        const canvas = document.getElementById("gameCanvas");
+        const ctx = canvas.getContext("2d");
+        canvas.width = 800; canvas.height = 450;
+
+        let userScore = 0; let botScore = 0;
+        let isPaused = false;
+        let gameActive = false;
+        let difficultySettings = { ballSpeed: 4, botLevel: 0.05 };
+
+        const player = { x: 15, y: 175, w: 12, h: 90, color: "#0ff" };
+        const bot = { x: 773, y: 175, w: 12, h: 90, color: "#f0f" };
+        const ball = { x: 400, y: 225, r: 10, vX: 0, vY: 0 };
+
+        function startGame(mode) {
+            document.getElementById('menu').style.display = 'none';
+            document.getElementById('mode-text').innerText = "MODE: " + mode.toUpperCase();
+            gameActive = true;
+            
+            if(mode === 'easy') { difficultySettings = { ballSpeed: 5, botLevel: 0.04 }; }
+            else if(mode === 'normal') { difficultySettings = { ballSpeed: 8, botLevel: 0.08 }; }
+            else { difficultySettings = { ballSpeed: 12, botLevel: 0.15 }; }
+            
+            ball.vX = difficultySettings.ballSpeed;
+            ball.vY = difficultySettings.ballSpeed;
+            loop();
+        }
+
+        // Gestion Pause
+        window.addEventListener("keydown", (e) => {
+            if (e.key.toLowerCase() === "p" && gameActive) {
+                isPaused = !isPaused;
+                document.getElementById('pause-msg').style.display = isPaused ? 'block' : 'none';
+            }
+        });
+
+        window.addEventListener("mousemove", (e) => {
+            if(isPaused) return;
+            let rect = canvas.getBoundingClientRect();
+            player.y = e.clientY - rect.top - player.h / 2;
+        });
+
+        function update() {
+            if(isPaused || !gameActive) return;
+
+            ball.x += ball.vX;
+            ball.y += ball.vY;
+
+            // IA du Bot
+            bot.y += (ball.y - (bot.y + bot.h / 2)) * difficultySettings.botLevel;
+
+            if (ball.y + ball.r > canvas.height || ball.y - ball.r < 0) ball.vY *= -1;
+
+            if (ball.x + ball.r > canvas.width) { 
+                userScore++; ball.vX *= -1; updateUI(); 
+            } else if (ball.x - ball.r < 0) { 
+                botScore++; ball.vX *= -1; updateUI(); 
+            }
+
+            checkCollision(player);
+            checkCollision(bot);
+        }
+
+        function checkCollision(p) {
+            if (ball.x + ball.r > p.x && ball.x - ball.r < p.x + p.w &&
+                ball.y + ball.r > p.y && ball.y - ball.r < p.y + p.h) {
+                ball.vX *= -1;
+                // Donne de l'effet
+                let impact = (ball.y - (p.y + p.h / 2)) / (p.h / 2);
+                ball.vY = impact * Math.abs(ball.vX);
+            }
+        }
+
+        function updateUI() {
+            document.getElementById("userScore").innerText = userScore;
+            document.getElementById("botScore").innerText = botScore;
+        }
+
+        function draw() {
+            ctx.fillStyle = "rgba(0, 0, 0, 0.2)";
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            // Barres et Balle
+            ctx.shadowBlur = 15;
+            ctx.fillStyle = player.color; ctx.shadowColor = player.color;
+            ctx.fillRect(player.x, player.y, player.w, player.h);
+
+            ctx.fillStyle = bot.color; ctx.shadowColor = bot.color;
+            ctx.fillRect(bot.x, bot.y, bot.w, bot.h);
+
+            ctx.fillStyle = "white"; ctx.shadowColor = "white";
+            ctx.beginPath(); ctx.arc(ball.x, ball.y, ball.r, 0, Math.PI * 2); ctx.fill();
+            
+            ctx.shadowBlur = 0;
+        }
+
+        function loop() {
+            update();
+            draw();
+            requestAnimationFrame(loop);
+        }
+    </script>
+</body>
+</html>
